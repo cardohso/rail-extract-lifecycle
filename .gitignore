@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.env
+.env.*
+# MLflow is rebuilt from git, never committed.
+mlflow.db
+mlruns/
+mlartifacts/
+# Weights are never committed.
+*.safetensors
+*.bin
+*.pt
+# Working notes
+.superpowers/
+.DS_Store
