@@ -1,9 +1,12 @@
 import shutil
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 
-from lifecycle.candidate import load_candidates
+from lifecycle.candidate import candidate_sha, load_candidates
+from lifecycle.decide import Context
+from lifecycle.gate import Gate
 from lifecycle.scoring import score
 from lifecycle.study import DEFAULT, Study
 
@@ -45,3 +48,24 @@ def real_scores():
     """The five examples, scored once by the study's scorer."""
     study = Study()
     return {c.id: score(c, study) for c in load_candidates(EXAMPLES)}
+
+
+@pytest.fixture
+def context():
+    """Build a Context from a candidate folder and a study. Time stands still."""
+
+    def build(directory=EXAMPLES, study=None, **fields) -> Context:
+        candidates = load_candidates(directory)
+        values = {
+            "study": study or Study(),
+            "candidates": {c.id: c for c in candidates},
+            "shas": {c.id: candidate_sha(directory / f"{c.id}.yaml") for c in candidates},
+            "gates_dir": REPO / "gates",
+            "gate": Gate.load(REPO / "gates/v1.yaml"),
+            "main_commit": "b" * 40,
+            "now": lambda: datetime(2026, 12, 8, 12, 0, tzinfo=UTC),
+            "fetch": None,
+        }
+        return Context(**(values | fields))
+
+    return build

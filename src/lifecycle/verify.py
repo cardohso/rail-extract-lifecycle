@@ -35,9 +35,20 @@ def hf_fetcher(adapter: AdapterRef) -> Iterator[bytes]:
         yield from response.iter_bytes()
 
 
-def verify_candidate(c: Candidate, study: Study, fetch: AdapterFetcher | None = None) -> None:
-    """Raise one VerificationError that lists every problem. With `fetch`, also hash the adapter."""
+def verify_candidate(
+    c: Candidate,
+    study: Study,
+    fetch: AdapterFetcher | None = None,
+    *,
+    any_commit: bool = False,
+) -> None:
+    """Raise one VerificationError that lists every problem. With `fetch`, also hash the adapter.
+
+    `any_commit` is for models that were already decided: the study's pin may have moved since, but
+    every file they depend on, the scorer included, must still have the same hash."""
     problems = _common(c, study)
+    if not any_commit and c.study_commit != study.commit():
+        problems.append(f"study_commit is {c.study_commit}, the study is at {study.commit()}")
     if isinstance(c, RegexCandidate):
         problems += _file(study, study.module_path("regex_baseline"), c.code_sha256)
     else:
@@ -64,8 +75,6 @@ def _file(study: Study, path: Path, expected: str) -> list[str]:
 
 def _common(c: Candidate, study: Study) -> list[str]:
     problems = []
-    if c.study_commit != study.commit():
-        problems.append(f"study_commit is {c.study_commit}, the study is at {study.commit()}")
     if c.scorer_sha256 != study.scorer_hash():
         files = ", ".join(f"{m}.py" for m in SCORER_MODULES)
         problems.append(f"scorer_sha256 does not match the scorer files ({files})")
