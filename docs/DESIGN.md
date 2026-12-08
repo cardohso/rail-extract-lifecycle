@@ -64,14 +64,13 @@ Required for every candidate:
 - study commit, scorer file hash
 - predictions path and SHA-256
 - SHA-256 of the validation labels, **passages and split manifest** (the scorer reads all three)
-- prompt version and hash, constrained decoding on or off
 
 Required by kind:
 
 | Kind | Also required |
 |---|---|
 | `regex` | hash of `regex_baseline.py` |
-| `prompted` | base model and full revision, precision, quantisation |
+| `prompted` | prompt version and hash, constrained decoding on or off, base model and full revision, precision, quantisation |
 | `lora` | the same, plus adapter repo, revision, path and SHA-256, training config, seed, training-label hash |
 
 **Evidence level [call].** How we know the predictions came from that adapter:
@@ -82,10 +81,12 @@ Required by kind:
 | `reproduced` | No hash in the run, but a stamped run gave identical output on all 50 passages | seed 1 |
 | `by-name` | Linked only by run name through the study's `freeze.json` | seeds 2 and 3 |
 
-It is shown, not gated on. Inventing a stronger link than the study recorded would be false lineage.
+The level is checked: `stamped` needs the hash in the run's record, and `reproduced` must name the
+stamped run, whose output is compared. It is shown, not gated on. Inventing a stronger link than the study recorded would be false lineage.
 
 **Registration fails if** a field is missing or unknown, a hash differs, an `id` or `version` is
-reused, or **re-parsing the raw outputs does not give the stored records**. The last check exists
+reused, **a claim differs from what the prediction run recorded** (prompt, base revision, precision,
+quantisation), or **re-parsing the raw outputs does not give the stored records**. The last check exists
 because the scorer trusts the stored `schema_valid` flag: forging it in memory moved the base model
 from 0.92 to 1.00.
 
