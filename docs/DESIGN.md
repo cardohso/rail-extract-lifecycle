@@ -173,16 +173,19 @@ MLflow is pinned at 3.18.0 with a local SQLite store.
 
 | Workflow | Trigger | Token | Does |
 |---|---|---|---|
-| `ci` | PR, push to `main` | read | Lint, tests, rebuild, secret scan |
-| `candidate` | PR that adds a candidate | read | Verify hashes, score, run the gate, write the job summary |
+| `ci` | PR, push to `main` | read | Lint, tests, secret scan |
+| `candidate` | Every PR | read | Check what the PR changes; run the gate on a new candidate and write the job summary; replay the ledger; rebuild MLflow |
 | `decide` | Push to `main` with an undecided candidate | read, then write in the final job | Gate again from `main`; record a refusal, or wait for approval and promote |
 | `rollback` | Started by hand with target and reason | write, after approval | Verify the target, record the rollback |
 
 1. A refused candidate's PR check is **green**: the check means "evaluated correctly". The summary
    says REFUSED. Otherwise refused models could not be merged and recorded.
-2. A candidate PR may only add files under `registry/candidates/`. Gate or code changes need their
-   own PR.
-3. PR code never gets a write token. We do not use `pull_request_target`.
+2. A candidate PR adds exactly one file under `registry/candidates/` and changes nothing else. Gate or
+   code changes need their own PR. It must wait until the candidate before it has been decided, so the
+   preview uses the right champion.
+3. The PR workflows ask only for a read token, and we do not use `pull_request_target`. PRs from forks
+   can never get more. Someone who can already push branches to this repo could add a workflow that
+   asks for write access, and write to `ledger`; today that is only João.
 4. Promotion runs in a `promotion` environment: João is the required reviewer, only `main` can use it,
    and admin bypass is off.
 5. After approval the job reads the ledger again, reruns the gate against the *current* champion,
@@ -190,7 +193,13 @@ MLflow is pinned at 3.18.0 with a local SQLite store.
 6. **Two promotions at once** are stopped by three things: a shared queue (`queue: max`, because the
    default cancels older waiting runs), the check on the expected champion, and git rejecting a push
    that is not a fast-forward. A failed push is never retried without rerunning the gate.
-7. Actions are pinned by SHA. Text inputs such as the rollback reason reach scripts as environment
+7. A write job stops if the gate, registry, study, scripts or code on `main` changed after the run
+   started. A run can wait days for approval, and must not decide under old rules.
+8. The write token is given only to the steps that call GitHub, never to the Python code and its
+   dependencies.
+9. Every review of a run must say the same. GitHub may keep reviews from earlier attempts, so a mix is
+   refused and the workflow has to be started again.
+10. Actions are pinned by SHA. Text inputs such as the rollback reason reach scripts as environment
    variables, never pasted into shell code.
 
 **[verify] in step 5:**
