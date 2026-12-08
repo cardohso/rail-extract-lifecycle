@@ -70,7 +70,7 @@ def evaluate(ctx: Context, ledger: Ledger, cid: str) -> Evaluation:
     champion = ledger.champion()
     if champion is None:
         return Evaluation(cid, "bootstrap", None, [])
-    _verify_decided(ctx, ledger, champion)
+    verify_registered(ctx, ledger, champion)
     rules = _gate(ctx, ctx.gate, cid, champion)
     return Evaluation(cid, "pass" if all(r.passed for r in rules) else "refuse", champion, rules)
 
@@ -119,7 +119,7 @@ def rollback(ctx: Context, ledger: Ledger, to: str, reason: str, meta: Meta) -> 
     """Return to a former champion. The gate is not run: the target already passed it, or was the
     bootstrap. The ledger rejects any other target, and a blank reason."""
     after = _append(ctx, ledger, "rollback", to, reason, meta)
-    _verify_decided(ctx, ledger, to)
+    verify_registered(ctx, ledger, to)
     return after
 
 
@@ -128,7 +128,7 @@ def replay(ctx: Context, ledger: Ledger) -> list[str]:
     differences = []
     for d in ledger.decisions:
         try:
-            _verify_decided(ctx, ledger, d.candidate)
+            verify_registered(ctx, ledger, d.candidate)
             found = _replay_one(ctx, d)
         except LifecycleError as e:
             found = [str(e)]
@@ -171,8 +171,9 @@ def _candidate(ctx: Context, cid: str) -> Candidate:
     return ctx.candidates[cid]
 
 
-def _verify_decided(ctx: Context, ledger: Ledger, cid: str) -> None:
-    """A model that was decided before: its file must be the one that was decided on."""
+def verify_registered(ctx: Context, ledger: Ledger, cid: str) -> None:
+    """A model that is already in the registry. Its files must still match, and if it was decided,
+    its candidate file must be the one that was decided on."""
     candidate = _candidate(ctx, cid)
     if any(d.candidate_sha256 != ctx.shas[cid] for d in ledger.decisions if d.candidate == cid):
         raise VerificationError(f"the candidate file of {cid} was changed after its decision")
