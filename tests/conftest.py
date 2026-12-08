@@ -3,6 +3,8 @@ from pathlib import Path
 
 import pytest
 
+from lifecycle.candidate import load_candidates
+from lifecycle.scoring import score
 from lifecycle.study import DEFAULT, Study
 
 REPO = Path(__file__).resolve().parents[1]
@@ -36,3 +38,10 @@ def study_copy(tmp_path) -> Study:
 def candidate_dir(tmp_path) -> Path:
     """A copy of the five example candidates."""
     return shutil.copytree(EXAMPLES, tmp_path / "candidates")
+
+
+@pytest.fixture(scope="session")
+def real_scores():
+    """The five examples, scored once by the study's scorer."""
+    study = Study()
+    return {c.id: score(c, study) for c in load_candidates(EXAMPLES)}

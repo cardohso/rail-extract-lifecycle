@@ -1,0 +1,16 @@
+# Written after the validation scores were known. It demonstrates a process; it is not new evidence
+# about the models. A change to the gate is a new file, so that old decisions can be replayed.
+version: v1
+written_after_seeing_scores: true
+bootstrap:
+  resamples: 10000
+  seed: 20261108
+  units: [passage, group]
+rules:
+  f1_gain:
+    lower_bound_above: 0.0
+  fidelity:
+    max_increase: 0.03
+  schema_valid:
+    min_rate: 0.95
+  same_data: {}
