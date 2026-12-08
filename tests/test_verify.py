@@ -108,12 +108,22 @@ def test_forged_schema_valid_fails(study_copy):
         ("base-b1", ["constrained"], True),
         ("base-b1", ["base", "revision"], "0" * 40),
         ("base-b1", ["base", "model"], "someone/else"),
+        ("lora-c2-s1", ["prompt", "hash"], "0" * 12),  # this run recorded no prompt hash
         ("lora-c2-s1", ["training", "seed"], 2),
         ("lora-c2-s1", ["training", "config"], "C3"),
     ],
 )
 def test_claim_must_match_the_run_record(name, path, value):
     assert path[-1] in problems(changed(example(name), path, value), Study())
+
+
+@pytest.mark.parametrize(
+    ("recorded", "field"),
+    [({"prompt_hash": "0" * 12}, "prompt.hash"), ({"precision": "bf16"}, "base.precision")],
+)
+def test_run_record_must_match_the_claim(study_copy, recorded, field):
+    edit_record(study_copy, "B1", **recorded)
+    assert f"{field} is" in problems(example("base-b1"), study_copy)
 
 
 def test_few_shot_run_is_not_registered_as_zero_shot(study_copy):
