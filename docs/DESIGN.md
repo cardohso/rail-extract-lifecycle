@@ -156,7 +156,11 @@ the SHA-256 of the previous line **[call]**.
 ## 8. Rebuild and verify
 
 - `lifecycle rebuild` creates MLflow runs, versions, tags, metrics and aliases from the two branches.
-  If MLflow holds something git does not explain, it stops and shows the difference.
+  If lineage, source or metrics differ, or MLflow has an unknown version, it stops before changing
+  anything. Aliases and status tags are reset to what the ledger says.
+- `lifecycle check` lists every difference and changes nothing.
+- The study's pin can move when a new candidate is added. Models already decided keep the commit they
+  were registered at, but all their file hashes, the scorer included, must still match.
 - `champion` is the champion after the last decision. `challenger` is the lowest undecided version,
   and is absent when there is none **[call]**.
 - "Same state" means the same versions, tags, metrics and aliases. MLflow's random run ids are

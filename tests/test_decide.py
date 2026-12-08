@@ -261,7 +261,8 @@ def test_replay_detects_a_refused_model_recorded_as_promoted(ctx, started):
 
 
 def test_replay_detects_a_promotion_without_a_gate(ctx, promoted):
-    assert decide.replay(ctx, rewrite(promoted, 2, gate=None, rules=[])) != []
+    differences = decide.replay(ctx, rewrite(promoted, 2, gate=None, rules=[]))
+    assert differences == [f"decision 3 (promoted {SEED1}): has no gate"]
 
 
 def test_replay_detects_a_changed_candidate_file(context, ctx, promoted):

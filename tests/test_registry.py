@@ -191,8 +191,10 @@ def test_deleted_version_stops_rebuild(ctx, ledger, uri):
     rebuild(ctx, ledger, uri)
     client(uri).delete_model_version(MODEL_NAME, "2")
     assert any("version 2" in x for x in check(ctx, ledger, uri))
+    before, size = actual_state(uri), counts(uri)
     with pytest.raises(DriftError, match="version 2"):
         rebuild(ctx, ledger, uri)
+    assert (actual_state(uri), counts(uri)) == (before, size)  # no stray version was added
 
 
 # ------------------------------------------------------------------ git is the source
