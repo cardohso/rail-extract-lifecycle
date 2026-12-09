@@ -241,8 +241,12 @@ On a laptop the command works on a local ledger file. The real ledger is changed
 FastAPI resolves `champion` at startup and returns the model version and `mode` with every answer.
 
 - Regex: `mode: live`, runs on CPU.
-- LoRA and base model: `mode: replay`, only for the 50 validation passages, matched by exact text. Any
-  other input gets an error saying a GPU is needed. There is no silent fallback to regex.
+- LoRA and base model: `mode: replay`, only for the 50 validation passages, matched by exact heading
+  and text. Any other input gets a 503 saying a GPU is needed. There is no silent fallback to regex.
+- A saved output that was not schema-valid gets a 502, never an empty list that looks like "no
+  requirements".
+- `lifecycle serve --mlflow-uri ... --port ...` listens on 127.0.0.1 only. `GET /model` gives the id,
+  version, mode and adapter hash.
 
 ## 12. Worked example and public history
 
