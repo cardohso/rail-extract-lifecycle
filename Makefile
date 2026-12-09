@@ -1,4 +1,4 @@
-.PHONY: setup test lint
+.PHONY: setup test lint demo
 
 setup:
 	git submodule update --init
@@ -10,3 +10,7 @@ test:
 lint:
 	uv run --frozen ruff check .
 	uv run --frozen ruff format --check .
+
+# The worked example, on its own ledger and database. Runs setup first.
+demo: setup
+	uv run --frozen lifecycle demo

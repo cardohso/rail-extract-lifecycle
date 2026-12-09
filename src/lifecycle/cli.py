@@ -11,6 +11,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -83,6 +84,8 @@ def _parser() -> argparse.ArgumentParser:
     p = add("rollback", _rollback, "return to a former champion, in a ledger file", writes)
     p.add_argument("--to", required=True)
     p.add_argument("--reason", required=True)
+    p = add("demo", _demo, "run the worked example on its own ledger and database")
+    p.add_argument("--keep", type=Path, help="keep the ledger and MLflow database in this folder")
     return parser
 
 
@@ -97,17 +100,21 @@ def _git(repo: Path, *args: str) -> str:
 
 
 def _context(args: argparse.Namespace) -> Context:
-    directory = args.repo / CANDIDATES
+    return build_context(args.repo, args.repo / CANDIDATES, args.online)
+
+
+def build_context(repo: Path, directory: Path, online: bool = False) -> Context:
+    """Decide from the candidates in `directory`, with the gate and study of `repo`."""
     candidates = load_candidates(directory)
     return Context(
-        study=Study(args.repo / "third_party/rail-extract-lora"),
+        study=Study(repo / "third_party/rail-extract-lora"),
         candidates={c.id: c for c in candidates},
         shas={c.id: candidate_sha(directory / f"{c.id}.yaml") for c in candidates},
-        gates_dir=args.repo / GATES,
-        gate=_newest_gate(args.repo / GATES),
-        main_commit=_git(args.repo, "rev-parse", "HEAD").strip(),
+        gates_dir=repo / GATES,
+        gate=_newest_gate(repo / GATES),
+        main_commit=_git(repo, "rev-parse", "HEAD").strip(),
         now=lambda: datetime.now(UTC),
-        fetch=hf_fetcher if args.online else None,
+        fetch=hf_fetcher if online else None,
     )
 
 
@@ -143,6 +150,25 @@ def _report(text: str) -> None:
 
 
 # ------------------------------------------------------------------ commands that only read
+
+
+def _demo(args: argparse.Namespace) -> None:
+    from lifecycle import demo
+
+    if args.keep is None:
+        with tempfile.TemporaryDirectory() as workdir:
+            steps = demo.run_demo(Path(workdir), repo=args.repo)
+    else:
+        args.keep.mkdir(parents=True, exist_ok=True)
+        if any((args.keep / name).exists() for name in (demo.LEDGER, demo.DATABASE)):
+            raise LifecycleError(f"{args.keep} already holds a demo; choose an empty folder")
+        steps = demo.run_demo(args.keep, repo=args.repo)
+    print(demo.table(steps))
+    if wrong := [s.action for s in steps if not s.ok]:
+        raise LifecycleError(f"the demo did not go as expected: {', '.join(wrong)}")
+    print(f"\nall {len(steps)} steps as expected")
+    if args.keep is not None:
+        print(f"kept {args.keep / demo.LEDGER} and {args.keep / demo.DATABASE}")
 
 
 def _rebuild(args: argparse.Namespace) -> None:
