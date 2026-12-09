@@ -202,11 +202,27 @@ MLflow is pinned at 3.18.0 with a local SQLite store.
 10. Actions are pinned by SHA. Text inputs such as the rollback reason reach scripts as environment
    variables, never pasted into shell code.
 
-**[verify] in step 5:**
-- the Actions token can push to `ledger` and is refused on `main`
-- a job waiting for approval behaves correctly in the queue
-- the approver's name can be read from the run
-- a rejected approval can be told apart from a crash, so `declined` can be recorded
+**Checked in step 5** on a throwaway copy, `cardohso/rail-extract-lifecycle-test`, with the same
+rulesets and environment (2026-12-08 to 2026-12-09):
+- A token with `contents: write` was refused when it pushed to `main`, force-pushed `ledger` and
+  deleted `ledger`. The Actions token added nine decisions to `ledger`, each as `github-actions[bot]`.
+- The approver's name is read from the run: decisions 1, 3, 5, 7 and 8 record `cardohso`. Refusals
+  record no approver and never wait for one.
+- A job that waits for approval holds the `ledger` queue. While one promotion waited, a second
+  promotion and a rollback stayed `pending` and did not ask for approval.
+- A crash after approval records nothing: `main` changed while the promotion waited, and both
+  `promote` and `decline` stopped with "main has changed since this run started".
+- A rejection is recorded: decision 9 is `declined`, rejected by `cardohso`.
+- From the final test ledger, `verify` replays all nine decisions as recorded and `rebuild` then
+  `check` report that MLflow matches git.
+
+Two test-only candidates, copies of seed 1 under new ids, gave the promotions to crash and to reject.
+They exist only in the test repo.
+
+**Limit found in that test:** `decline` waits in the same queue. If a rollback were approved between a
+rejection and its `decline` job, the champion would have changed, and the decline would be refused as
+stale. Nothing wrong is written: the run fails, the candidate stays undecided, and the next `decide`
+run asks again.
 
 João starts and approves his own runs, so approval is a deliberate second step, not an independent
 review.
