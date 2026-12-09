@@ -89,9 +89,10 @@ def _decide(ctx: Context, ledger: Ledger, action: str, cid: str) -> Ledger:
 
 
 def table(steps: list[Step]) -> str:
-    rows = ["| Step | Expected | Actual | Champion after | |", "|---|---|---|---|---|"]
+    rows = ["| Step | Expected | Actual | Champion after | | Reason |", "|---|---|---|---|---|---|"]
     for s in steps:
         champion = s.champion if s.ok else f"{s.champion} (expected {s.expected_champion})"
         mark = "ok" if s.ok else "**DIFFERENT**"
-        rows.append(f"| {s.action} | {s.expected_kind} | {s.kind} | {champion} | {mark} |")
+        cells = [s.action, s.expected_kind, s.kind, champion, mark, s.reason]
+        rows.append("| " + " | ".join(cells) + " |")
     return "\n".join(rows)

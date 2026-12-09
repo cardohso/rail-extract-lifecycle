@@ -97,3 +97,9 @@ def test_keep_saves_the_files(monkeypatch, tmp_path):
     assert cli.main(["demo", "--keep", str(tmp_path / "kept")]) == 0
     assert seen["workdir"] == tmp_path / "kept"
     assert (tmp_path / "kept/mlflow.db").exists()
+
+
+def test_the_table_shows_each_reason(run):
+    steps, *_ = run
+    text = demo.table(steps)
+    assert "failed: f1_gain" in text and demo.ROLLBACK in text
