@@ -1,0 +1,212 @@
+name: decide
+
+# Decides the next undecided candidate. The gate runs twice: first to see whether an approval is
+# needed, and again when the decision is recorded.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  evaluate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      verdict: ${{ steps.gate.outputs.verdict }}
+      candidate: ${{ steps.gate.outputs.candidate }}
+      champion: ${{ steps.gate.outputs.champion }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: make setup
+      - id: gate
+        run: uv run --frozen lifecycle evaluate --online
+
+  refuse:
+    needs: evaluate
+    if: github.ref == 'refs/heads/main' && needs.evaluate.outputs.verdict == 'refuse'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: read
+    concurrency:
+      group: ledger
+      queue: max
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: false
+      - run: make setup
+      - run: scripts/require_current_main.sh
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ledger
+          path: ledger
+          persist-credentials: false
+      - name: Find the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE: ${{ needs.evaluate.outputs.candidate }}
+        run: |
+          number=$(scripts/find_pr.sh "$CANDIDATE")
+          echo "PR=$number" >> "$GITHUB_ENV"
+      - name: Record the decision
+        env:
+          CANDIDATE: ${{ needs.evaluate.outputs.candidate }}
+          CHAMPION: ${{ needs.evaluate.outputs.champion }}
+        run: |
+          uv run --frozen lifecycle record refuse --online \
+            --ledger-file ledger/decisions.jsonl \
+            --candidate "$CANDIDATE" --expected-champion "$CHAMPION" --pr "$PR" \
+            --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+      - name: Test the new ledger
+        run: |
+          uv run --frozen lifecycle rebuild --ledger-file ledger/decisions.jsonl
+          uv run --frozen lifecycle check --ledger-file ledger/decisions.jsonl
+      - name: Push
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/push_ledger.sh ledger
+
+  promote:
+    needs: evaluate
+    if: github.ref == 'refs/heads/main' && (needs.evaluate.outputs.verdict == 'pass' || needs.evaluate.outputs.verdict == 'bootstrap')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: promotion # waits here for approval
+    permissions:
+      contents: write
+      pull-requests: read
+      actions: read
+    concurrency:
+      group: ledger
+      queue: max
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: false
+      - run: make setup
+      - run: scripts/require_current_main.sh
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ledger
+          path: ledger
+          persist-credentials: false
+      - name: Find the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE: ${{ needs.evaluate.outputs.candidate }}
+        run: |
+          number=$(scripts/find_pr.sh "$CANDIDATE")
+          echo "PR=$number" >> "$GITHUB_ENV"
+      - name: Read who reviewed this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" > "$RUNNER_TEMP/reviews.json"
+      - name: Record the decision
+        env:
+          KIND: ${{ needs.evaluate.outputs.verdict == 'bootstrap' && 'bootstrap' || 'promote' }}
+          CANDIDATE: ${{ needs.evaluate.outputs.candidate }}
+          CHAMPION: ${{ needs.evaluate.outputs.champion }}
+        run: |
+          uv run --frozen lifecycle record "$KIND" --online \
+            --ledger-file ledger/decisions.jsonl \
+            --candidate "$CANDIDATE" --expected-champion "$CHAMPION" --pr "$PR" \
+            --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            --reviews "$RUNNER_TEMP/reviews.json"
+      - name: Test the new ledger
+        run: |
+          uv run --frozen lifecycle rebuild --ledger-file ledger/decisions.jsonl
+          uv run --frozen lifecycle check --ledger-file ledger/decisions.jsonl
+      - name: Push
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/push_ledger.sh ledger
+
+  # A rejected approval makes `promote` fail, and so does a crash. The command records a decline only
+  # if GitHub says that the run was rejected.
+  decline:
+    needs: [evaluate, promote]
+    if: github.ref == 'refs/heads/main' && !cancelled() && needs.promote.result == 'failure' && needs.evaluate.outputs.verdict == 'pass'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: read
+      actions: read
+    concurrency:
+      group: ledger
+      queue: max
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: false
+      - run: make setup
+      - run: scripts/require_current_main.sh
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ledger
+          path: ledger
+          persist-credentials: false
+      - name: Find the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE: ${{ needs.evaluate.outputs.candidate }}
+        run: |
+          number=$(scripts/find_pr.sh "$CANDIDATE")
+          echo "PR=$number" >> "$GITHUB_ENV"
+      - name: Read who reviewed this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" > "$RUNNER_TEMP/reviews.json"
+      - name: Record the decision
+        env:
+          CANDIDATE: ${{ needs.evaluate.outputs.candidate }}
+          CHAMPION: ${{ needs.evaluate.outputs.champion }}
+        run: |
+          uv run --frozen lifecycle record decline --online \
+            --ledger-file ledger/decisions.jsonl \
+            --candidate "$CANDIDATE" --expected-champion "$CHAMPION" --pr "$PR" \
+            --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            --reviews "$RUNNER_TEMP/reviews.json"
+      - name: Test the new ledger
+        run: |
+          uv run --frozen lifecycle rebuild --ledger-file ledger/decisions.jsonl
+          uv run --frozen lifecycle check --ledger-file ledger/decisions.jsonl
+      - name: Push
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/push_ledger.sh ledger

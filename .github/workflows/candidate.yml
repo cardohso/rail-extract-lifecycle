@@ -1,0 +1,33 @@
+name: candidate
+
+# No path filter: this is a required check, and a check that never starts blocks the pull request.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: make setup
+      # GitHub checks out the merge of the pull request into main, so its first parent is main.
+      - name: Check the pull request, and run the gate on a new candidate
+        run: uv run --frozen lifecycle check-pr --base HEAD^1 --online
+      - name: Replay every past decision
+        run: uv run --frozen lifecycle verify
+      - name: Rebuild MLflow from git
+        run: |
+          uv run --frozen lifecycle rebuild
+          uv run --frozen lifecycle check

@@ -1,0 +1,67 @@
+name: rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      to:
+        description: Id of a former champion
+        required: true
+      reason:
+        description: Why
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  rollback:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: promotion # waits here for approval
+    permissions:
+      contents: write
+      actions: read
+    concurrency:
+      group: ledger
+      queue: max
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: false
+      - run: make setup
+      - run: scripts/require_current_main.sh
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ledger
+          path: ledger
+          persist-credentials: false
+      - name: Read who reviewed this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" > "$RUNNER_TEMP/reviews.json"
+      - name: Record the rollback
+        env:
+          TO: ${{ inputs.to }}
+          REASON: ${{ inputs.reason }}
+        run: |
+          uv run --frozen lifecycle rollback --online \
+            --ledger-file ledger/decisions.jsonl \
+            --to "$TO" --reason "$REASON" \
+            --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            --reviews "$RUNNER_TEMP/reviews.json"
+      - name: Test the new ledger
+        run: |
+          uv run --frozen lifecycle rebuild --ledger-file ledger/decisions.jsonl
+          uv run --frozen lifecycle check --ledger-file ledger/decisions.jsonl
+      - name: Push
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/push_ledger.sh ledger
