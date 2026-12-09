@@ -84,6 +84,8 @@ def _parser() -> argparse.ArgumentParser:
     p = add("rollback", _rollback, "return to a former champion, in a ledger file", writes)
     p.add_argument("--to", required=True)
     p.add_argument("--reason", required=True)
+    p = add("serve", _serve, "answer with the champion over HTTP, on this machine only", mlflow)
+    p.add_argument("--port", type=int, default=8000)
     p = add("demo", _demo, "run the worked example on its own ledger and database")
     p.add_argument("--keep", type=Path, help="keep the ledger and MLflow database in this folder")
     return parser
@@ -150,6 +152,13 @@ def _report(text: str) -> None:
 
 
 # ------------------------------------------------------------------ commands that only read
+
+
+def _serve(args: argparse.Namespace) -> None:
+    from lifecycle import serve
+
+    app = serve.create_app(args.mlflow_uri, Study(args.repo / "third_party/rail-extract-lora"))
+    serve.run(app, serve.HOST, args.port)
 
 
 def _demo(args: argparse.Namespace) -> None:

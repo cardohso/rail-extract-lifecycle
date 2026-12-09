@@ -1294,11 +1294,13 @@ name = "rail-extract-lifecycle"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "fastapi" },
     { name = "httpx" },
     { name = "mlflow" },
     { name = "pydantic" },
     { name = "pyyaml" },
     { name = "rail-extract" },
+    { name = "uvicorn" },
 ]
 
 [package.dev-dependencies]
@@ -1309,11 +1311,13 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "fastapi", specifier = ">=0.115" },
     { name = "httpx", specifier = ">=0.27" },
     { name = "mlflow", specifier = "==3.18.0" },
     { name = "pydantic", specifier = ">=2.9" },
     { name = "pyyaml", specifier = ">=6" },
     { name = "rail-extract", editable = "third_party/rail-extract-lora" },
+    { name = "uvicorn", specifier = ">=0.32" },
 ]
 
 [package.metadata.requires-dev]
