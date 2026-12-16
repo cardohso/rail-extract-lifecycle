@@ -1,9 +1,9 @@
 # Design: model lifecycle for rail-extract
 
-Status: **approved by João on 2026-12-07.** Being built; see the plan in `docs/superpowers/plans/`.
+Status: **approved by João on 2026-12-07; built by 2026-12-16.** The plan is in `docs/superpowers/plans/`.
 
-Items marked **[call]** are Claude's proposals. Items marked **[verify]** are assumptions about
-GitHub that must be tested in step 5 before we rely on them.
+Items marked **[call]** are Claude's proposals. The assumptions about GitHub were tested in step 5;
+the results are in section 9.
 
 ## 1. Purpose
 
