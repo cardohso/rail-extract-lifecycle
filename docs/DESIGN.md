@@ -166,6 +166,8 @@ the SHA-256 of the previous line **[call]**.
 - "Same state" means the same versions, tags, metrics and aliases. MLflow's random run ids are
   excluded.
 - `lifecycle verify` replays each gated decision and compares it with the recorded result.
+  It also compares each gate file with its content at the decision's `main` commit: the ledger
+  stores measured values, not thresholds, so an edited gate would otherwise replay as recorded.
 
 MLflow is pinned at 3.18.0 with a local SQLite store.
 

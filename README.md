@@ -67,7 +67,8 @@ The real ledger, written by `github-actions[bot]`:
 | 3 | promoted | `lora-c2-s1` | `lora-c2-s1` | passed every rule of gate v1 | [#7](https://github.com/cardohso/rail-extract-lifecycle/pull/7) | cardohso | [run](https://github.com/cardohso/rail-extract-lifecycle/actions/runs/49781501232) |
 
 The champion is MLflow version 3, `lora-c2-s1`: adapter `cardohso/granite-rail-extract-lora` at
-revision `35475698…`, file SHA-256 `a14c3873…`, validation labels `a4aba57e…`. From a fresh clone:
+revision `35475698…`, file SHA-256 `a14c3873…`, validation labels `a4aba57e…`. From a fresh clone,
+after `make setup` (it checks out the study submodule; `uv run` fails without it):
 
 ```text
 $ uv run lifecycle verify
@@ -117,11 +118,13 @@ not new evidence about the models.
 | `f1_gain` | The lower bound of the paired 95% interval on F1 gain is above 0, resampling by passage **and** by section group (10,000 resamples, seed 20261108, the study's own bootstrap) |
 | `fidelity` | Passages with a number that is not in the text: at most 0.03 worse than the champion |
 | `schema_valid` | At least 0.95 of outputs are schema-valid |
-| `same_data` | Same passage ids and the same label, passage and manifest hashes as the champion |
+| `same_data` | Same passage ids as the champion. Both are scored on the same files of the pinned study; that each candidate's recorded data hashes match those files is checked when it is registered |
 
 Only the `val` split can be scored; the code refuses `test` and `heldout`. If a real result differs
 from what was expected, it is reported, and the gate is not changed to match. A new gate is a new
-file, so old decisions can still be replayed under the gate that was in force.
+file, so old decisions can still be replayed under the gate that was in force. `lifecycle verify`
+also compares each gate with its content at the commit a decision was made from, so an edited gate
+is detected.
 
 ## Adding a candidate
 

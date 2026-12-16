@@ -197,9 +197,29 @@ def _check(args: argparse.Namespace) -> None:
 
 def _verify(args: argparse.Namespace) -> None:
     ledger = _ledger(args)
-    if found := decide.replay(_context(args), ledger):
+    found = decide.replay(_context(args), ledger) + _gate_changes(args.repo, ledger)
+    if found:
         raise LedgerError("the ledger does not replay:\n" + "\n".join(f"  - {x}" for x in found))
     print(f"replayed {len(ledger.decisions)} decisions: all as recorded")
+
+
+def _gate_changes(repo: Path, ledger: Ledger) -> list[str]:
+    """A gated decision must still be explained by the gate it was made under. The ledger stores the
+    measured values, not the thresholds, so an edited gate would otherwise replay as recorded."""
+    found = []
+    for d in ledger.decisions:
+        if d.gate is None:
+            continue
+        path = f"{GATES}{d.gate}.yaml"
+        done = subprocess.run(
+            ["git", "-C", str(repo), "show", f"{d.main_commit}:{path}"], capture_output=True
+        )
+        current = repo / path
+        if done.returncode or not current.is_file():
+            found.append(f"decision {d.seq}: cannot compare {path} with commit {d.main_commit}")
+        elif done.stdout != current.read_bytes():
+            found.append(f"decision {d.seq}: {path} has changed since commit {d.main_commit}")
+    return found
 
 
 def _check_pr(args: argparse.Namespace) -> None:
