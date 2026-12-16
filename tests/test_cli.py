@@ -391,6 +391,18 @@ def test_verify_replays_the_ledger(started, context, capsys):
     assert "schema_valid" in capsys.readouterr().err
 
 
+def test_verify_refuses_a_gate_edited_after_a_decision(started, capsys):
+    """Thresholds are not in the ledger, so a looser gate would still replay "as recorded"."""
+    started.add(BASE)
+    assert record(started, "refuse", BASE, REGEX) == 0
+    gate = started.root / "gates/v1.yaml"
+    gate.write_text(gate.read_text().replace("max_increase: 0.03", "max_increase: 0.05"))
+    started.commit()
+    assert started.run("verify") == 1
+    err = capsys.readouterr().err
+    assert "gates/v1.yaml" in err and "decision 2" in err
+
+
 def test_reads_the_ledger_branch(repo, tmp_path, capsys):
     """The default is origin/ledger, and a clone without it is an error."""
     assert cli.main(["verify", "--repo", str(repo.root)]) == 1
