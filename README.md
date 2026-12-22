@@ -56,6 +56,17 @@ Why two branches: `main` requires a pull request for every change to code, gates
 CI's write token is only useful on `ledger`. Each decision names the exact `main` commit it was made
 from. Details and the alternatives considered are in [docs/DESIGN.md](docs/DESIGN.md).
 
+## What MLflow does here, and what it doesn't
+
+MLflow holds the model versions, their lineage tags and the `champion` alias. `lifecycle serve` reads
+that alias to choose the model.
+
+It doesn't decide anything. Any client that can write to the MLflow database can move `champion` with
+one call, and nothing there ties the move to a gate result or an approval. So the authority is git:
+the candidates and the gate on `main`, and the decisions on `ledger`. MLflow is a view of them.
+`lifecycle check` lists any difference between the two, and `lifecycle rebuild` recreates MLflow from
+git.
+
 ## The current champion, traced
 
 The real ledger, written by `github-actions[bot]`:
@@ -107,6 +118,52 @@ any step differs from what is expected. Real output:
 | restore lora-c2-s1 | rollback | rollback | lora-c2-s1 | ok | demo: the check cleared seed 1; restore it |
 
 `all 7 steps as expected`. Add `--keep DIR` to keep the database and open it in the MLflow UI.
+
+## Try to break it
+
+Three edits that should not go unnoticed. All of them stay on your machine. Start from a fresh clone:
+
+```bash
+git clone https://github.com/cardohso/rail-extract-lifecycle
+cd rail-extract-lifecycle
+make setup
+uv run lifecycle rebuild
+```
+
+**1. Loosen the gate after a decision.**
+
+```bash
+perl -pi -e 's/max_increase: 0.03/max_increase: 0.05/' gates/v1.yaml
+uv run lifecycle verify         # error: gates/v1.yaml has changed since commit ...
+git checkout gates/v1.yaml      # undo
+```
+
+**2. Rewrite a past decision.** This turns the refusal on line 2 into a pass, in a copy of the ledger.
+Each line carries the hash of the line before it, so line 3 no longer fits.
+
+```bash
+git show origin/ledger:decisions.jsonl > edited.jsonl
+perl -pi -e 's/failed: f1_gain, schema_valid/passed every rule/ if $. == 2' edited.jsonl
+uv run lifecycle verify --ledger-file edited.jsonl    # error: line 3: does not follow from line 2
+rm edited.jsonl                                       # undo
+```
+
+**3. Move the champion in MLflow, without a decision.**
+
+```bash
+uv run python -c "import mlflow; mlflow.MlflowClient('sqlite:///mlflow.db').set_registered_model_alias('rail-extract', 'champion', '1')"
+uv run lifecycle check          # error: alias champion: git says 3, MLflow says 1
+uv run lifecycle rebuild        # undo: MLflow is recreated from git
+uv run lifecycle check          # MLflow matches git
+```
+
+To see the versions in a browser, run the command below and open <http://127.0.0.1:5055>. Choose
+**Model training** at the top of the sidebar (the default, GenAI, hides the model registry), then
+**Model registry**, then `rail-extract`.
+
+```bash
+uv run mlflow ui --backend-store-uri sqlite:///mlflow.db --port 5055
+```
 
 ## The gate
 
